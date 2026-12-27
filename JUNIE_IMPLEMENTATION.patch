@@ -1,0 +1,297 @@
+diff --git a/app.js b/app.js
+index 39119e3..8d1a5be 100644
+--- a/app.js
++++ b/app.js
+@@ -1,8 +1,8 @@
+ /* PRISM RELAY UI. All state is local; no network requests. */
+ (()=>{
+ 'use strict';
+-const P=Prism,$=id=>document.getElementById(id),KEY='prism-relay:scores:v3';
+-let game,round,startAt=0,frame=0,nextTimer=0,locked=true,screen='intro',saved=false,boardMode='ranked',results;
++const P=Prism,$=id=>document.getElementById(id),KEY='prism-relay:scores:v3',DAILY_KEY='prism-relay:daily-scores:v1';
++let game,round,startAt=0,frame=0,nextTimer=0,locked=true,screen='intro',saved=false,boardMode='ranked',boardChallengeDate=null,results;
+ const stages=[['LOCK IN','Match the signal','Find the pad with the same symbol and color.'],['FILTER','Ignore the decoys','12 choices. Look past lookalikes; only one is exact.'],['MEMORY','Trust your focus','16 choices. The signal fades in 0.5 seconds — remember both features.']];
+ const glyphPaths=[
+  '<circle cx="40" cy="40" r="23" fill="none" stroke="currentColor" stroke-width="7"/><circle cx="40" cy="40" r="7" fill="currentColor"/>',
+@@ -23,15 +23,15 @@ function paintMetrics(){
+  $('round-no').textContent=String(Math.min(game.index+1,P.TOTAL)).padStart(2,'0')+'/'+P.TOTAL;
+  $('stage-progress').replaceChildren(...Array.from({length:P.TOTAL},(_,i)=>{const el=document.createElement('span');el.className=game.history[i]?.outcome|| (i===game.index?'current':'');el.title='Round '+(i+1)+': '+(game.history[i]?.outcome||'pending');return el;}));
+ }
+-function begin(mode){
+- cancel();game=P.newGame(mode);document.body.dataset.mode=mode;saved=false;results=null;
++function begin(mode,challengeDate){
++ cancel();game=P.newGame(mode,undefined,challengeDate);document.body.dataset.mode=mode;saved=false;results=null;
+  view('play');showRound();
+ }
+ function showRound(){
+  cancel();if(game.index>=P.TOTAL){finish();return;}
+  round=P.createRound(game.index,game.seed,game.mode);
+  const stage=stages[round.stage];
+- $('stage-caption').textContent='PHASE 0'+(round.stage+1)+' / '+stage[0]+(game.mode==='relaxed'?' / PRACTICE':'');
++ $('stage-caption').textContent='PHASE 0'+(round.stage+1)+' / '+stage[0]+(game.mode==='relaxed'?' / PRACTICE':'')+(game.mode==='daily'?' / '+game.challengeId+' · '+game.challengeDate+' UTC':'');
+  $('stage-name').textContent=stage[1];
+  $('instruction').textContent=round.hideAt===Infinity&&round.stage===2?'Practice: target stays visible.':stage[2];
+  $('target-preview').innerHTML=glyph(round.target);
+@@ -43,7 +43,7 @@ function showRound(){
+  $('pad-grid').replaceChildren(...round.choices.map((x,i)=>{
+  const el=document.createElement('button');el.className='pad-btn active';el.dataset.index=String(i);el.type='button';el.style.color=P.COLORS[x.color].hex;el.setAttribute('aria-label',P.KEYS[i]+'. '+label(x));el.innerHTML='<small>'+P.KEYS[i]+'</small>'+glyph(x)+'<span class="pad-label">'+label(x)+'</span>';el.addEventListener('click',()=>select(i));return el;
+  }));
+- drone('',round.stage===2&&game.mode==='ranked'?'Only 0.5s to memorize!':game.streak>=3?'Keep that streak alive.':'You have this, pilot.');
++ drone('',round.stage===2&&game.mode!=='relaxed'?'Only 0.5s to memorize!':game.streak>=3?'Keep that streak alive.':'You have this, pilot.');
+  paintMetrics();
+  $('timer-fill').style.width='100%';$('remaining').textContent=(round.limit/1000).toFixed(1)+'s';
+  startAt=performance.now();locked=false;frame=requestAnimationFrame(tick);
+@@ -70,12 +70,21 @@ function select(i){
+ }
+ function scores(){
+  try{
+- const x=JSON.parse(localStorage.getItem(KEY)||'[]');
+- return Array.isArray(x)?x.filter(s=>s&&typeof s.name==='string'&&Number.isFinite(s.score)&&P.MODES[s.mode]):[];
++  const x=JSON.parse(localStorage.getItem(KEY)||'[]');
++  return Array.isArray(x)?x.filter(s=>s&&typeof s.name==='string'&&Number.isFinite(s.score)&&P.MODES[s.mode]):[];
+  }catch{return [];}
+ }
++function dailyScores(){
++ try{const x=JSON.parse(localStorage.getItem(DAILY_KEY)||'[]');return Array.isArray(x)?x:[];}catch{return [];}
++}
++function refreshDailyLabel(){
++ if(!$('daily-label'))return;
++ const challenge=P.dailyChallenge();$('daily-label').textContent=challenge.id+' · '+challenge.date+' UTC';
++}
+ function paintBoard(target,mode){
+- const arr=scores().filter(x=>x.mode===mode).slice(0,10),list=$(target);list.replaceChildren();
++ const date=mode==='daily'?(boardChallengeDate||P.dailyChallenge().date):null;
++ const arr=(mode==='daily'?P.dailyScoresForDate(dailyScores(),date):scores().filter(x=>x.mode===mode)).slice(0,10),list=$(target);list.replaceChildren();
++ const context=$('board-date');if(context){context.hidden=mode!=='daily';context.textContent=mode==='daily'?'UTC CHALLENGE · '+P.dailyChallenge(date).id+' · '+date:'';}
+  if(!arr.length){const li=document.createElement('li');li.className='empty';li.textContent='The first place is yours to claim.';list.append(li);return;}
+  arr.forEach((s,i)=>{
+  const li=document.createElement('li'),place=document.createElement('span'),name=document.createElement('span'),points=document.createElement('span');
+@@ -86,29 +95,33 @@ function paintBoard(target,mode){
+ }
+ function finish(){
+  cancel();results=P.result(game);boardMode=game.mode;
+- $('rank').textContent=results.rank;$('final-score').textContent=results.score.toLocaleString('en-US');$('result-caption').textContent=results.mode==='ranked'?'Ranked relay score':'Practice relay score';
++ boardChallengeDate=game.mode==='daily'?game.challengeDate:P.dailyChallenge().date;
++ $('rank').textContent=results.rank;$('final-score').textContent=results.score.toLocaleString('en-US');$('result-caption').textContent=results.mode==='daily'?'Daily challenge · '+results.challengeId+' · '+results.challengeDate+' UTC':results.mode==='ranked'?'Ranked relay score':'Practice relay score';
+  $('accuracy').textContent=results.accuracy+'%';$('avg').textContent=results.mean?results.mean+'ms':'—';$('best-streak').textContent=results.bestStreak;
+  $('history').replaceChildren(...game.history.map(r=>{const sp=document.createElement('span');sp.className=r.outcome;sp.title='Round '+r.round+': '+r.outcome+' · '+r.ms+'ms';return sp;}));
+- $('initials').value='';$('score-form').querySelector('button').disabled=false;$('score-notice').textContent='Saved only on this device.';
+- chooseBoard(boardMode);view('finish');$('replay').focus({preventScroll:true});
++ $('initials').value='';$('score-form').querySelector('button').disabled=false;$('score-notice').textContent=game.mode==='daily'?'Daily score is local; repeat attempts may be memorized.':'Saved only on this device.';
++ $('replay').textContent=game.mode==='daily'?'Replay same daily challenge ↗':'Play again ↗';
++ chooseBoard(boardMode,boardChallengeDate);view('finish');$('replay').focus({preventScroll:true});
+ }
+-function chooseBoard(m){boardMode=m;document.querySelectorAll('.mode').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===m);b.setAttribute('aria-pressed',String(b.dataset.mode===m));});paintBoard('leaderboard',boardMode);}
++function chooseBoard(m,date){boardMode=m;if(m==='daily')boardChallengeDate=date||P.dailyChallenge().date;document.querySelectorAll('.mode').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===m);b.setAttribute('aria-pressed',String(b.dataset.mode===m));});paintBoard('leaderboard',boardMode);}
+ if($('intro')){
+  $('start-ranked').addEventListener('click',()=>begin('ranked'));$('start-relaxed').addEventListener('click',()=>begin('relaxed'));
++ $('start-daily').addEventListener('click',()=>{refreshDailyLabel();begin('daily');});refreshDailyLabel();setInterval(refreshDailyLabel,60000);
+  $('exit').addEventListener('click',()=>{cancel();game=null;view('intro');$('start-ranked').focus();});
+- $('replay').addEventListener('click',()=>begin(game.mode));$('lobby').addEventListener('click',()=>{cancel();view('intro');$('start-ranked').focus();});
++ $('replay').addEventListener('click',()=>begin(game.mode,game.mode==='daily'?game.challengeDate:undefined));$('lobby').addEventListener('click',()=>{cancel();view('intro');$('start-ranked').focus();});
+  $('score-form').addEventListener('submit',e=>{
+   e.preventDefault();if(saved||!results||screen!=='finish')return;
+   try{const entry={...results,name:$('initials').value,at:Date.now()};
+-  localStorage.setItem(KEY,JSON.stringify(P.addScore(scores(),entry)));
+-  saved=true;$('score-form').querySelector('button').disabled=true;$('score-notice').textContent='Score saved on this device.';chooseBoard(results.mode);
++  if(results.mode==='daily')localStorage.setItem(DAILY_KEY,JSON.stringify(P.addDailyScore(dailyScores(),entry)));
++  else localStorage.setItem(KEY,JSON.stringify(P.addScore(scores(),entry)));
++  saved=true;$('score-form').querySelector('button').disabled=true;$('score-notice').textContent=results.mode==='daily'?'Daily score saved on this device.':'Score saved on this device.';chooseBoard(results.mode,results.challengeDate);
+   }catch{$('score-notice').textContent='Local storage unavailable. Your score was not saved.';}
+  });
+  document.addEventListener('keydown',e=>{const i=P.KEYS.indexOf(e.key.toUpperCase());if(screen==='play'&&!e.repeat&&e.key.length===1&&i>=0&&i<round.choices.length&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();select(i);}});
+  $('motion').addEventListener('click',()=>{const reduced=document.body.classList.toggle('reduce-motion');$('motion').setAttribute('aria-pressed',String(reduced));$('motion').textContent='◌ Motion: '+(reduced?'reduced':'auto');});
+ }
+-if($('leaderboard'))document.querySelectorAll('.mode').forEach(btn=>btn.addEventListener('click',()=>chooseBoard(btn.dataset.mode)));
+-if($('display-view')){chooseBoard('ranked');document.addEventListener('visibilitychange',()=>paintBoard('leaderboard',boardMode));setInterval(()=>paintBoard('leaderboard',boardMode),3000);}
+-window.addEventListener('storage',e=>{if(e.key===KEY&&$('leaderboard'))paintBoard('leaderboard',boardMode);});
++if($('leaderboard'))document.querySelectorAll('.mode').forEach(btn=>btn.addEventListener('click',()=>chooseBoard(btn.dataset.mode,screen==='finish'&&results?.mode==='daily'?results.challengeDate:undefined)));
++if($('display-view')){chooseBoard('ranked');document.addEventListener('visibilitychange',()=>{if(boardMode==='daily')boardChallengeDate=P.dailyChallenge().date;paintBoard('leaderboard',boardMode);});setInterval(()=>{if(boardMode==='daily')boardChallengeDate=P.dailyChallenge().date;paintBoard('leaderboard',boardMode);},3000);}
++window.addEventListener('storage',e=>{if($('leaderboard')&&((e.key===KEY&&boardMode!=='daily')||(e.key===DAILY_KEY&&boardMode==='daily')))paintBoard('leaderboard',boardMode);});
+ })();
+ 
+diff --git a/display.html b/display.html
+index c1736c6..92149e1 100644
+--- a/display.html
++++ b/display.html
+@@ -1 +1 @@
+-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PRISM RELAY — Arena Scoreboard</title><link rel="stylesheet" href="style.css"></head><body><div class="backdrop" aria-hidden="true"><div class="aurora"></div><div class="grid"></div></div><header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 48 48"><path d="M24 3 44 39H4Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="m24 12 13 23H11Z" fill="currentColor" opacity=".28"/></svg><span>PRISM<small>RELAY</small></span></a><div class="live"><i></i> LIVE LOCAL SCOREBOARD</div><a class="secondary" href="index.html">Play ↗</a></header><main id="display-view"><section class="display"><div><div class="eyebrow"><i></i> ARENA 01 / OFFLINE LEADERBOARD</div><h1>Beat the<br><span>best.</span></h1><p class="lede">One signal. One choice. Your next run could take the top spot.</p><p class="micro">This screen updates when scores are saved in the same browser. No account or Wi-Fi required after local startup.</p></div><div class="result-right glass"><h2>Hall of focus</h2><div class="board-tabs"><button data-mode="ranked" class="mode selected">Ranked</button><button data-mode="relaxed" class="mode">Practice</button></div><ol id="leaderboard" class="leaderboard"></ol></div></section></main><footer>PRISM RELAY / ORIGINAL ARCADE · LOCAL ONLY</footer><script src="engine.js"></script><script src="app.js"></script></body></html>
++<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PRISM RELAY — Arena Scoreboard</title><link rel="stylesheet" href="style.css"></head><body><div class="backdrop" aria-hidden="true"><div class="aurora"></div><div class="grid"></div></div><header class="top"><a class="brand" href="index.html"><svg viewBox="0 0 48 48"><path d="M24 3 44 39H4Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="m24 12 13 23H11Z" fill="currentColor" opacity=".28"/></svg><span>PRISM<small>RELAY</small></span></a><div class="live"><i></i> LIVE LOCAL SCOREBOARD</div><a class="secondary" href="index.html">Play ↗</a></header><main id="display-view"><section class="display"><div><div class="eyebrow"><i></i> ARENA 01 / OFFLINE LEADERBOARD</div><h1>Beat the<br><span>best.</span></h1><p class="lede">One signal. One choice. Your next run could take the top spot.</p><p class="micro">This screen updates when scores are saved in the same browser. No account or Wi-Fi required after local startup.</p></div><div class="result-right glass"><h2>Hall of focus</h2><div class="board-tabs"><button data-mode="ranked" class="mode selected" aria-pressed="true">Ranked</button><button data-mode="relaxed" class="mode" aria-pressed="false">Practice</button><button data-mode="daily" class="mode" aria-pressed="false">Daily</button></div><p id="board-date" class="board-date" hidden></p><ol id="leaderboard" class="leaderboard"></ol></div></section></main><footer>PRISM RELAY / ORIGINAL ARCADE · LOCAL ONLY</footer><script src="engine.js"></script><script src="app.js"></script></body></html>
+diff --git a/engine.js b/engine.js
+index d81da77..51cf9bf 100644
+--- a/engine.js
++++ b/engine.js
+@@ -11,8 +11,18 @@ function rng(seed){let state=(seed>>>0)||1;return ()=>{state^=state<<13;state^=s
+ function shuffle(xs,r){const out=xs.slice();for(let i=out.length-1;i>0;i--){let j=(r()*(i+1))|0;[out[i],out[j]]=[out[j],out[i]];}return out;}
+ function card(c,s){return {color:c,shape:s};}
+ function same(a,b){return a.color===b.color&&a.shape===b.shape;}
++function dailyChallenge(date=new Date().toISOString().slice(0,10)){
++ const challengeDate=String(date);
++ if(!/^\d{4}-\d{2}-\d{2}$/.test(challengeDate))throw Error('Invalid challenge date');
++ const parsed=new Date(challengeDate+'T00:00:00.000Z');
++ if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==challengeDate)throw Error('Invalid challenge date');
++ let seed=2166136261;
++ for(let i=0;i<challengeDate.length;i++)seed=Math.imul(seed^challengeDate.charCodeAt(i),16777619)>>>0;
++ return {date:challengeDate,id:'PRISM-'+challengeDate.replace(/-/g,''),seed:seed||1};
++}
+ function createRound(index,seed,mode='ranked'){
+  if(!Number.isInteger(index)||index<0||index>=TOTAL)throw Error('Round out of range');
++ const rulesMode=mode==='daily'?'ranked':mode;
+  const r=rng((seed+(index+1)*2654435761)>>>0),stage=Math.floor(index/8),palette=PALETTE_COUNTS[stage],target=card((r()*palette)|0,(r()*palette)|0);
+  const all=[];for(let c=0;c<palette;c++)for(let s=0;s<palette;s++)all.push(card(c,s));
+  const other=all.filter(x=>!same(x,target));
+@@ -20,9 +30,16 @@ function createRound(index,seed,mode='ranked'){
+  const far=other.filter(x=>x.color!==target.color&&x.shape!==target.shape);
+  const numNear=NEAR_COUNTS[stage], numChoices=CHOICE_COUNTS[stage];
+  const choices=shuffle([target,...shuffle(near,r).slice(0,numNear),...shuffle(far,r).slice(0,numChoices-1-numNear)],r);
+- return {index,stage,target,choices,limit:(MODES[mode]||MODES.ranked)[stage],hideAt:stage===2&&mode==='ranked'?500:Infinity};
++ return {index,stage,target,choices,limit:(MODES[rulesMode]||MODES.ranked)[stage],hideAt:stage===2&&rulesMode==='ranked'?500:Infinity};
++}
++function newGame(mode='ranked',seed=Date.now(),challengeDate){
++ const game={mode:mode==='daily'?'daily':MODES[mode]?mode:'ranked',seed:seed>>>0,index:0,score:0,streak:0,bestStreak:0,correct:0,wrong:0,missed:0,times:[],history:[]};
++ if(game.mode==='daily'){
++  const challenge=dailyChallenge(challengeDate);
++  game.seed=challenge.seed;game.challengeDate=challenge.date;game.challengeId=challenge.id;
++ }
++ return game;
+ }
+-function newGame(mode='ranked',seed=Date.now()){return {mode:MODES[mode]?mode:'ranked',seed:seed>>>0,index:0,score:0,streak:0,bestStreak:0,correct:0,wrong:0,missed:0,times:[],history:[]};}
+ function answer(game,round,choice,elapsed){
+  if(game.index>=TOTAL||round.index!==game.index)throw Error('Stale round');
+  let dur=Number.isFinite(elapsed)?Math.max(0,elapsed):round.limit;
+@@ -41,9 +58,27 @@ function answer(game,round,choice,elapsed){
+ }
+ function average(xs){return xs.length?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):0;}
+ function medal(g){return g.correct>=22?'Prism master':g.correct>=18?'Diamond relay':g.correct>=12?'Aurora runner':'First spark';}
+-function result(g){return {score:g.score,correct:g.correct,total:TOTAL,accuracy:Math.round(g.correct/TOTAL*100),mean:average(g.times),bestStreak:g.bestStreak,wrong:g.wrong,missed:g.missed,rank:medal(g),mode:g.mode};}
++function result(g){return {score:g.score,correct:g.correct,total:TOTAL,accuracy:Math.round(g.correct/TOTAL*100),mean:average(g.times),bestStreak:g.bestStreak,wrong:g.wrong,missed:g.missed,rank:medal(g),mode:g.mode,...(g.mode==='daily'?{challengeDate:g.challengeDate,challengeId:g.challengeId}:{})};}
+ function normalizeInitials(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3)||'GUEST';}
+ function addScore(list,entry){if(!Number.isFinite(entry.score)||entry.score<0||entry.score>6000||!MODES[entry.mode])throw Error('Invalid score');const ordered=[...list,{...entry,name:normalizeInitials(entry.name)}].sort((a,b)=>b.score-a.score||b.correct-a.correct||(a.mean||99999)-(b.mean||99999)||a.at-b.at);return Object.keys(MODES).flatMap(m=>ordered.filter(e=>e.mode===m).slice(0,20));}
+-return {COLORS,SHAPES,TOTAL,MODES,CHOICE_COUNTS,NEAR_COUNTS,KEYS,rng,createRound,newGame,answer,result,same,normalizeInitials,addScore};
++function dailyEntries(list){
++ const entries=[];
++ for(const entry of Array.isArray(list)?list:[]){
++  if(!entry||entry.mode!=='daily'||typeof entry.challengeDate!=='string'||!Number.isFinite(entry.score)||entry.score<0||entry.score>6000)continue;
++  try{
++   const challenge=dailyChallenge(entry.challengeDate);
++   entries.push({mode:'daily',name:normalizeInitials(entry.name),score:entry.score,correct:Number.isFinite(entry.correct)?entry.correct:0,mean:Number.isFinite(entry.mean)?entry.mean:0,at:Number.isFinite(entry.at)?entry.at:0,challengeDate:challenge.date,challengeId:challenge.id});
++  }catch{}
++ }
++ const dates=[...new Set(entries.map(entry=>entry.challengeDate))].sort().reverse().slice(0,31);
++ return dates.flatMap(date=>entries.filter(entry=>entry.challengeDate===date).sort((a,b)=>b.score-a.score||b.correct-a.correct||(a.mean||99999)-(b.mean||99999)||a.at-b.at).slice(0,20));
++}
++function addDailyScore(list,entry){
++ if(!entry||entry.mode!=='daily'||typeof entry.challengeDate!=='string'||!Number.isFinite(entry.score)||entry.score<0||entry.score>6000)throw Error('Invalid daily score');
++ const challenge=dailyChallenge(entry.challengeDate);
++ return dailyEntries([...(Array.isArray(list)?list:[]),{...entry,challengeId:challenge.id}]);
++}
++function dailyScoresForDate(list,date){const challenge=dailyChallenge(date);return dailyEntries(list).filter(entry=>entry.challengeDate===challenge.date);}
++return {COLORS,SHAPES,TOTAL,MODES,CHOICE_COUNTS,NEAR_COUNTS,KEYS,rng,createRound,newGame,answer,result,same,normalizeInitials,addScore,dailyChallenge,addDailyScore,dailyScoresForDate};
+ });
+ 
+diff --git a/engine.test.cjs b/engine.test.cjs
+index 93acc90..1f47cb4 100644
+--- a/engine.test.cjs
++++ b/engine.test.cjs
+@@ -31,3 +31,60 @@ test('leaderboards stay independent, sanitized initials and score guard',()=>{
+  a=P.addScore(a,{name:'<x>!',score:22,correct:1,mean:20,at:0,mode:'relaxed'});
+  assert.equal(a.filter(x=>x.mode==='ranked').length,20);assert.equal(a.find(x=>x.mode==='relaxed').name,'X');assert.throws(()=>P.addScore(a,{name:'BAD',score:99999,mode:'ranked'}));
+ });
++test('daily UTC challenge is deterministic for all 24 ranked-rule rounds',()=>{
++ const first=P.dailyChallenge('2026-12-28'),sameDate=P.dailyChallenge('2026-12-28'),nextDate=P.dailyChallenge('2026-12-29');
++ assert.deepEqual(first,sameDate);assert.notEqual(first.seed,nextDate.seed);assert.notEqual(first.id,nextDate.id);
++ let daily=P.newGame('daily',123,'2026-12-28'),ranked=P.newGame('ranked',first.seed);
++ assert.equal(daily.seed,first.seed);assert.equal(daily.challengeDate,first.date);assert.equal(daily.challengeId,first.id);
++ const different=P.newGame('daily',123,'2026-12-29');
++ assert.ok(Array.from({length:P.TOTAL},(_,i)=>P.createRound(i,daily.seed,'daily')).some((round,i)=>!P.same(round.target,P.createRound(i,different.seed,'daily').target)||round.choices.some((choice,j)=>!P.same(choice,P.createRound(i,different.seed,'daily').choices[j]))));
++ for(let i=0;i<P.TOTAL;i++){
++  const challengeRound=P.createRound(i,daily.seed,'daily'),rankedRound=P.createRound(i,ranked.seed,'ranked');
++  assert.deepEqual(challengeRound,rankedRound);assert.equal(challengeRound.choices.length,[9,12,16][challengeRound.stage]);
++  const choice=challengeRound.choices.findIndex(x=>P.same(x,challengeRound.target));
++  const dailyResult=P.answer(daily,challengeRound,choice,100);daily=dailyResult.game;
++  const rankedResult=P.answer(ranked,rankedRound,choice,100);ranked=rankedResult.game;
++  assert.equal(daily.score,ranked.score);assert.deepEqual(daily.history,ranked.history);
++ }
++ assert.equal(daily.index,24);assert.equal(daily.correct,24);assert.equal(P.result(daily).challengeId,first.id);assert.equal(P.result(ranked).challengeId,undefined);
++});
++test('daily replay keeps its frozen challenge date and seed',()=>{
++ const original=P.newGame('daily',1,'2026-12-28'),replay=P.newGame(original.mode,undefined,original.challengeDate);
++ assert.equal(replay.challengeDate,original.challengeDate);assert.equal(replay.challengeId,original.challengeId);assert.equal(replay.seed,original.seed);
++ assert.throws(()=>P.dailyChallenge('2026-02-29'),/Invalid challenge date/);
++});
++test('daily rankings isolate challenge dates and modes and stay bounded',()=>{
++ let daily=[];
++ daily=P.addDailyScore(daily,{mode:'daily',challengeDate:'2026-12-28',name:'low',score:100,correct:10,mean:500,at:1});
++ daily=P.addDailyScore(daily,{mode:'daily',challengeDate:'2026-12-28',name:'top',score:200,correct:20,mean:400,at:2});
++ daily=P.addDailyScore(daily,{mode:'daily',challengeDate:'2026-12-29',name:'other',score:150,correct:15,mean:450,at:3});
++ assert.deepEqual(P.dailyScoresForDate(daily,'2026-12-28').map(x=>x.name),['TOP','LOW']);
++ assert.deepEqual(P.dailyScoresForDate(daily,'2026-12-29').map(x=>x.name),['OTH']);
++ assert.equal(P.addScore([],{mode:'ranked',name:'R',score:200,correct:20,mean:400,at:4}).length,1);
++ assert.throws(()=>P.addScore([],{mode:'daily',challengeDate:'2026-12-28',score:100}));
++ assert.throws(()=>P.addDailyScore(daily,{mode:'relaxed',challengeDate:'2026-12-28',score:100}));
++ for(let i=0;i<25;i++)daily=P.addDailyScore(daily,{mode:'daily',challengeDate:'2026-12-28',name:'P'+i,score:300+i,correct:24,mean:100,at:10+i});
++ assert.equal(P.dailyScoresForDate(daily,'2026-12-28').length,20);
++ for(let i=0;i<35;i++){
++  const date=new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10);
++  daily=P.addDailyScore(daily,{mode:'daily',challengeDate:date,name:'D',score:i,correct:1,mean:100,at:i});
++ }
++ assert.ok(daily.length<=31*20);assert.ok(new Set(daily.map(x=>x.challengeDate)).size<=31);
++});
++test('malformed daily dates cannot fall back to today or cross scoreboards',()=>{
++ const today=P.dailyChallenge().date,malformed=[
++  {mode:'daily',name:'MISS',score:400},
++  {mode:'daily',name:'UNDEF',score:400,challengeDate:undefined},
++  {mode:'daily',name:'NULL',score:400,challengeDate:null},
++  {mode:'daily',name:'NUMBER',score:400,challengeDate:20261228},
++  {mode:'daily',name:'BAD',score:400,challengeDate:'not-a-date'},
++  {mode:'daily',name:'INVALID',score:400,challengeDate:'2026-02-29'}
++ ];
++ assert.deepEqual(P.dailyScoresForDate(malformed,today),[]);
++ for(const entry of malformed)assert.throws(()=>P.addDailyScore([],entry));
++ const ranked=P.addScore([],{mode:'ranked',name:'R',score:500,correct:10,mean:300,at:1});
++ const rankedAndPractice=P.addScore(ranked,{mode:'relaxed',name:'P',score:500,correct:10,mean:300,at:2});
++ assert.deepEqual(P.dailyScoresForDate([...malformed,...rankedAndPractice],today),[]);
++ const valid=P.addDailyScore([], {mode:'daily',name:'SAFE',score:450,correct:12,mean:250,at:3,challengeDate:today});
++ assert.deepEqual(P.dailyScoresForDate([...malformed,...rankedAndPractice,...valid],today).map(entry=>entry.name),['SAF']);
++});
+diff --git a/index.html b/index.html
+index 2cd2318..ae14b76 100644
+--- a/index.html
++++ b/index.html
+@@ -16,6 +16,8 @@
+   <p class="lede">Your reflexes are fast. Are your decisions sharper? Match shapes and colors before the light fades.</p>
+   <div class="rules"><div><b>01</b><span><strong>Find the exact match</strong><small>Both symbol and color must agree.</small></span></div><div><b>02</b><span><strong>Tap before time runs out</strong><small>9 → 12 → 16 choices. Blink and it’s gone.</small></span></div><div><b>03</b><span><strong>Build the longest streak</strong><small>Correct + fast = higher score.</small></span></div></div>
+   <div class="start-row"><button id="start-ranked" class="primary">Enter arena <span>↗</span></button><button id="start-relaxed" class="secondary">Practice mode</button></div>
++  <button id="start-daily" class="daily-launch" type="button" aria-describedby="daily-fair-note"><span>Daily fair challenge</span><small id="daily-label"></small></button>
++  <p id="daily-fair-note" class="daily-note">Same 24 ranked-rule rounds for everyone on this UTC date. Repeat attempts may be memorized; this is a local scoreboard, not network anti-cheat.</p>
+   <p class="micro">Mouse · Touch · 1–9 / A–G keys · 60–90 sec ranked</p>
+  </div>
+  <div class="hero">
+@@ -33,7 +35,7 @@
+ <section id="finish" class="view finish" aria-hidden="true">
+  <div class="result-left glass"><div class="eyebrow"><i></i> RUN COMPLETE</div><div class="medal"><svg viewBox="0 0 160 160" aria-hidden="true"><defs><linearGradient id="medal" x2="1" y2="1"><stop stop-color="#e9fcff"/><stop offset=".45" stop-color="#6dd5ff"/><stop offset="1" stop-color="#8e76ef"/></linearGradient></defs><circle cx="80" cy="80" r="65" stroke="#72dfff" opacity=".22" stroke-width="2" fill="none"/><path d="M80 13 135 45 135 108 80 142 25 108 25 45Z" fill="url(#medal)" opacity=".15" stroke="#7af5ff" stroke-width="2"/><path d="M80 30 122 108H38Z" fill="url(#medal)"/><path d="m80 60 23 39H57Z" fill="#102443"/><path d="M80 30v78M38 108l65-48M122 108 57 60" stroke="#13294b" stroke-width="2" opacity=".7"/></svg></div><h2 id="rank">Prism master</h2><div id="final-score" class="final-score">0</div><p id="result-caption">Your final score</p><div class="result-metrics"><div><small>ACCURACY</small><b id="accuracy"></b></div><div><small>AVG REACTION</small><b id="avg"></b></div><div><small>BEST STREAK</small><b id="best-streak"></b></div></div><div class="run-history" id="history" aria-label="Round outcomes"></div>
+  <form id="score-form"><label for="initials">Optional arcade initials</label><div><input id="initials" maxlength="3" autocomplete="off" placeholder="ABC" aria-describedby="score-notice"><button type="submit" class="secondary">Save score</button></div><p id="score-notice" role="status">Saved only on this device.</p></form><div class="start-row"><button id="replay" class="primary">Play again ↗</button><button id="lobby" class="subtle">Return to lobby</button></div></div>
+- <div class="result-right glass"><div class="eyebrow"><i></i> LOCAL ARENA TOP 10</div><h2>Hall of focus</h2><div class="board-tabs"><button data-mode="ranked" class="mode selected">Ranked</button><button data-mode="relaxed" class="mode">Practice</button></div><ol id="leaderboard" class="leaderboard"></ol><p class="micro">Scores are stored per browser. Open a second screen for live updates.</p><a href="display.html" target="_blank" class="secondary">Open public display ↗</a></div>
++ <div class="result-right glass"><div class="eyebrow"><i></i> LOCAL ARENA TOP 10</div><h2>Hall of focus</h2><div class="board-tabs"><button data-mode="ranked" class="mode selected" aria-pressed="true">Ranked</button><button data-mode="relaxed" class="mode" aria-pressed="false">Practice</button><button data-mode="daily" class="mode" aria-pressed="false">Daily</button></div><p id="board-date" class="board-date" hidden></p><ol id="leaderboard" class="leaderboard"></ol><p class="micro">Scores are stored per browser. Open a second screen for live updates.</p><a href="display.html" target="_blank" class="secondary">Open public display ↗</a></div>
+ </section>
+ </main>
+ <footer><span>PRISM RELAY / ORIGINAL ARCADE</span><span>DESIGNED FOR THE BOOTH · <b>PLAY. RESET. REPEAT.</b></span></footer>
+diff --git a/style.css b/style.css
+index 800b32f..8afbd64 100644
+--- a/style.css
++++ b/style.css
+@@ -21,3 +21,14 @@
+  .pad-grid[data-count="16"] .pad-btn{min-height:56px}
+ }
+ @media(max-height:800px) and (min-width:661px){.pad-grid[data-count="16"] .pad-btn{min-height:72px}.pad-grid[data-count="16"] .glyph{width:43px}}
++
++.daily-launch{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:min(100%,520px);min-height:52px;margin-top:14px;padding:12px 16px;border:1px solid #68dff2a8;border-radius:14px;background:linear-gradient(110deg,#14364c,#202846);box-shadow:0 6px 24px #07132375;color:#effcff;font:inherit;font-weight:750;text-align:left;cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
++.daily-launch:hover{transform:translateY(-1px);border-color:var(--cyan);box-shadow:0 8px 26px #0e536a55}
++.daily-launch:focus-visible,.mode:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
++.daily-launch small{color:#afeefa;font-size:.78rem;font-weight:600;letter-spacing:.04em;overflow-wrap:anywhere}
++.daily-note{max-width:520px;margin:9px 0 0;color:var(--muted);font-size:.78rem;line-height:1.55}
++.board-date{margin:8px 0;color:#afeefa;font-size:.78rem;font-weight:700;letter-spacing:.04em;overflow-wrap:anywhere}
++.board-tabs{flex-wrap:wrap}
++.board-tabs .mode{min-height:44px}
++@media(max-width:660px){.daily-launch{width:100%;margin-top:12px}.daily-note{font-size:.74rem}.board-date{font-size:.74rem}}
++@media(max-width:360px){.daily-launch{padding:11px 12px}.daily-launch small{font-size:.72rem}.board-tabs{gap:6px}}
