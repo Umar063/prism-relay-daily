@@ -1,0 +1,16 @@
+✔ 6,000 deterministic rounds, 9→12→16 unique choices and near-match density (138.061823ms)
+✔ 300 full simulated 24-trial games, perfect/wrong/expired and index above 9 (27.84866ms)
+✔ 500ms concealment, mode separation, stale and invalid choices handled (1.484138ms)
+✔ leaderboards stay independent, sanitized initials and score guard (1.190138ms)
+✔ daily UTC challenge is deterministic for all 24 ranked-rule rounds (5.01609ms)
+✔ daily replay keeps its frozen challenge date and seed (0.481973ms)
+✔ daily rankings isolate challenge dates and modes and stay bounded (17.279617ms)
+✔ malformed daily dates cannot fall back to today or cross scoreboards (1.308641ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 536.965014
