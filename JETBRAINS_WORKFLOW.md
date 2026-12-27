@@ -1,0 +1,10 @@
+# Verified JetBrains development
+- Product: official JetBrains Junie CLI 26.12.2 (4327.12).
+- Actual signed-in free model label: Junie Lite JetBrains AI. No paid model, subscription or card used.
+- The isolated, original v3 project baseline was committed locally before Junie edits. No unrelated private files or assets were supplied.
+- Task: implement optional Daily Fair Challenge, deterministic UTC challenge, frozen replay date, separate bounded local leaderboard, Daily monitor mode, accessible lobby action, preserve ranked and practice gameplay; add unit tests covering date/score isolation, replay determinism and original compatibility.
+- Follow-up task: reject absent/null/non-string/invalid stored daily dates without importing them into today's board. Add regression tests.
+- Tool result: Junie changed app.js, engine.js, index.html, display.html, style.css and engine.test.cjs. The exact resulting source diff is JUNIE_IMPLEMENTATION.patch. Junie ran node --test engine.test.cjs and reported 8 passing groups, zero failures. Initial browser run in Junie could not start the installed Chromium wrapper; independent browser QA used a working Chromium binary and passed.
+- Independent validation: node --test engine.test.cjs (8/8), git diff --check, node syntax checks, 32/32 original ranked/practice browser checks, 36/36 Daily browser checks (including after date validation fix). Real rendered browser screenshots and machine-readable reports are in QA.
+- Entrant creative contribution: after viewing a prior game demo, Umar requested much faster disappearance and many more choices. That informed v3's 500 ms concealment and 9/12/16 choice design. Implementation and tests were AI-assisted; no claim of personal hand coding or manual IDE editing is made.
+- This evidence is a truthful technical workflow record, not proof of contest eligibility, or representation of submission. The owner must verify final content, rights, eligibility and consent. No credentials or raw private session logs are included.
