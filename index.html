@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111729"><title>PRISM RELAY — Reflex Arena</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"><div class="aurora"></div><div class="grid"></div><div class="stars"></div></div>
+<header class="top"><a class="brand" href="index.html" aria-label="PRISM RELAY home"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 44 39H4Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="m24 12 13 23H11Z" fill="currentColor" opacity=".28"/><path d="m24 3 0 36M4 39 34 20M44 39 14 20" stroke="currentColor" stroke-width="1.8"/></svg><span>PRISM<small>RELAY</small></span></a><div class="live"><i></i> OFFLINE-READY ARENA <b>01</b></div><div class="top-actions"><button id="motion" class="subtle" aria-pressed="false"><span>◌</span> Motion: auto</button><a class="subtle" href="display.html" target="_blank">↗ Scoreboard</a></div></header>
+<main>
+<section id="intro" class="view intro active">
+ <div class="intro-copy">
+  <div class="eyebrow"><i></i> THE 24 SIGNAL CHALLENGE</div>
+  <h1>See the signal.<br><span>Own the moment.</span></h1>
+  <p class="lede">Your reflexes are fast. Are your decisions sharper? Match shapes and colors before the light fades.</p>
+  <div class="rules"><div><b>01</b><span><strong>Find the exact match</strong><small>Both symbol and color must agree.</small></span></div><div><b>02</b><span><strong>Tap before time runs out</strong><small>9 → 12 → 16 choices. Blink and it’s gone.</small></span></div><div><b>03</b><span><strong>Build the longest streak</strong><small>Correct + fast = higher score.</small></span></div></div>
+  <div class="start-row"><button id="start-ranked" class="primary">Enter arena <span>↗</span></button><button id="start-relaxed" class="secondary">Practice mode</button></div>
+  <button id="start-daily" class="daily-launch" type="button" aria-describedby="daily-fair-note"><span>Daily fair challenge</span><small id="daily-label"></small></button>
+  <p id="daily-fair-note" class="daily-note">Same 24 ranked-rule rounds for everyone on this UTC date. Repeat attempts may be memorized; this is a local scoreboard, not network anti-cheat.</p>
+  <p class="micro">Mouse · Touch · 1–9 / A–G keys · 60–90 sec ranked</p>
+ </div>
+ <div class="hero">
+  <div class="hero-scene" aria-hidden="true"><div class="ring ring-1"></div><div class="ring ring-2"></div><div class="ring ring-3"></div><div class="orbit"><i></i><i></i><i></i></div><div class="prism"><span></span><span></span><span></span><span></span></div><div class="reflection"></div><div class="pedestal"></div><div class="orb-drone" id="hero-drone"><div class="antenna"></div><div class="drone-face"><div class="drone-eye"></div><div class="drone-eye"></div><div class="drone-mouth"></div></div><div class="drone-ear"></div><div class="drone-ear second"></div></div></div>
+  <div class="hero-caption"><span>PRISM / 01</span><span><i></i> SIGNAL STANDBY</span></div>
+  <div class="hero-stats"><div><small>REACTION</small><strong>FAST</strong></div><div><small>PRECISION</small><strong>CLEAN</strong></div><div><small>FOCUS</small><strong>TRUE</strong></div></div>
+ </div>
+</section>
+<section id="play" class="view play" aria-hidden="true">
+ <div class="arena-head"><div><div class="eyebrow"><i></i> <span id="stage-caption">PHASE 01 / LOCK IN</span></div><h2 id="stage-name">Match the signal</h2></div><div class="metrics"><div><small>SCORE</small><b id="score">0000</b></div><div><small>STREAK</small><b id="streak">00</b></div><div><small>SIGNAL</small><b id="round-no">01/24</b></div></div></div>
+ <div class="stage-progress" id="stage-progress" aria-label="Round progress"></div>
+ <div class="arena"><aside class="target-panel glass"><span class="eyebrow">INCOMING SIGNAL</span><div class="target-preview" id="target-preview"></div><strong id="target-name"></strong><p id="instruction">Select the pad with this exact color and symbol.</p><div class="time-area"><div><span>RESPONSE WINDOW</span><b id="remaining">3.8s</b></div><div class="timer-track"><div id="timer-fill"></div></div></div><div class="guide"><div class="mini-drone" id="guide-drone"><span></span><span></span><b></b></div><div><strong>PIXO</strong><p id="feedback" role="status" aria-live="polite">Ready when you are.</p></div></div></aside><div class="pads glass"><div class="pad-header"><span><i></i> LIVE TARGET FIELD</span><span id="choice-count">SELECT 1 OF 9</span></div><div id="pad-grid" class="pad-grid" aria-label="Signal choices"></div><div class="pad-footer"><span>Exact symbol + color</span><span id="key-hint">Keys 1–9 supported</span></div></div></div>
+ <div class="play-bottom"><button class="subtle" id="exit">← Quit to lobby</button><p>Local scores · no personal data · 24 rounds</p></div>
+</section>
+<section id="finish" class="view finish" aria-hidden="true">
+ <div class="result-left glass"><div class="eyebrow"><i></i> RUN COMPLETE</div><div class="medal"><svg viewBox="0 0 160 160" aria-hidden="true"><defs><linearGradient id="medal" x2="1" y2="1"><stop stop-color="#e9fcff"/><stop offset=".45" stop-color="#6dd5ff"/><stop offset="1" stop-color="#8e76ef"/></linearGradient></defs><circle cx="80" cy="80" r="65" stroke="#72dfff" opacity=".22" stroke-width="2" fill="none"/><path d="M80 13 135 45 135 108 80 142 25 108 25 45Z" fill="url(#medal)" opacity=".15" stroke="#7af5ff" stroke-width="2"/><path d="M80 30 122 108H38Z" fill="url(#medal)"/><path d="m80 60 23 39H57Z" fill="#102443"/><path d="M80 30v78M38 108l65-48M122 108 57 60" stroke="#13294b" stroke-width="2" opacity=".7"/></svg></div><h2 id="rank">Prism master</h2><div id="final-score" class="final-score">0</div><p id="result-caption">Your final score</p><div class="result-metrics"><div><small>ACCURACY</small><b id="accuracy"></b></div><div><small>AVG REACTION</small><b id="avg"></b></div><div><small>BEST STREAK</small><b id="best-streak"></b></div></div><div class="run-history" id="history" aria-label="Round outcomes"></div>
+ <form id="score-form"><label for="initials">Optional arcade initials</label><div><input id="initials" maxlength="3" autocomplete="off" placeholder="ABC" aria-describedby="score-notice"><button type="submit" class="secondary">Save score</button></div><p id="score-notice" role="status">Saved only on this device.</p></form><div class="start-row"><button id="replay" class="primary">Play again ↗</button><button id="lobby" class="subtle">Return to lobby</button></div></div>
+ <div class="result-right glass"><div class="eyebrow"><i></i> LOCAL ARENA TOP 10</div><h2>Hall of focus</h2><div class="board-tabs"><button data-mode="ranked" class="mode selected" aria-pressed="true">Ranked</button><button data-mode="relaxed" class="mode" aria-pressed="false">Practice</button><button data-mode="daily" class="mode" aria-pressed="false">Daily</button></div><p id="board-date" class="board-date" hidden></p><ol id="leaderboard" class="leaderboard"></ol><p class="micro">Scores are stored per browser. Open a second screen for live updates.</p><a href="display.html" target="_blank" class="secondary">Open public display ↗</a></div>
+</section>
+</main>
+<footer><span>PRISM RELAY / ORIGINAL ARCADE</span><span>DESIGNED FOR THE BOOTH · <b>PLAY. RESET. REPEAT.</b></span></footer>
+<script src="engine.js"></script><script src="app.js"></script>
+</body></html>
