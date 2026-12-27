@@ -1,0 +1,11 @@
+.idea/workspace.xml
+.idea/shelf/
+.idea/httpRequests/
+.env*
+*.log
+__pycache__/
+node_modules/
+release-video-frames/
+.DS_Store
+release-step-frames/
+release-video-verification.json
